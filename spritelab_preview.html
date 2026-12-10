@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpriteLab — Preview, Auto Center & Export</title>
+<style>
+:root{color-scheme:dark;--bg:#10131a;--panel:#191e29;--panel2:#202737;--line:#30394b;--text:#edf2fb;--muted:#9ba8bd;--accent:#79a9ff;--good:#71d6a0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,Segoe UI,sans-serif}
+header{padding:22px 26px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:20px;margin:0}header p{margin:4px 0 0;color:var(--muted)}
+main{padding:20px;max-width:1500px;margin:auto}.toolbar,.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:15px;margin-bottom:15px}
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+button,.filebtn,select,input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+button,.filebtn{cursor:pointer}button:hover,.filebtn:hover{border-color:var(--accent)}button.primary{background:#315a9d;border-color:#4778c2}button:disabled{opacity:.4;cursor:not-allowed}
+input[type=number]{width:76px}input[type=range]{padding:0;accent-color:var(--accent)}input[type=file]{display:none}
+.layout{display:grid;grid-template-columns:minmax(270px,340px) 1fr;gap:15px}.controls{display:grid;gap:12px}.field{display:flex;justify-content:space-between;align-items:center;gap:12px}.field label{color:var(--muted)}.field small{display:block;color:var(--muted);font-size:11px}
+.preview{min-width:0}.stage{height:390px;display:grid;place-items:center;overflow:auto;background-color:#121722;background-image:linear-gradient(45deg,#1b2230 25%,transparent 25%),linear-gradient(-45deg,#1b2230 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1b2230 75%),linear-gradient(-45deg,transparent 75%,#1b2230 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;border:1px solid var(--line);border-radius:10px}
+canvas{image-rendering:pixelated;max-width:100%;max-height:100%;object-fit:contain}
+.previewrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0}.previewrow label{color:var(--muted)}
+.frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-top:12px;max-height:250px;overflow:auto}
+.frame{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px;text-align:center;color:var(--muted);font-size:11px}
+.frame canvas{width:100%;height:68px;object-fit:contain}.frame.active{border-color:var(--accent)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}.tab.active{background:#315a9d;border-color:#4778c2}
+.status{color:var(--good);font-size:12px}.hint{color:var(--muted);font-size:12px}.section{font-weight:650;margin-bottom:8px}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.stage{height:300px}}
+</style>
+</head>
+<body>
+<header><div><h1>SpriteLab</h1><p>Preview de animações, múltiplas versões, detecção de frames e centralização automática.</p></div><span class="hint">100% local · seus arquivos não saem do navegador</span></header>
+<main>
+<section class="toolbar">
+<label class="filebtn" for="files">＋ Importar spritesheets</label><input id="files" type="file" accept="image/*" multiple>
+<div class="tabs" id="tabs"></div>
+<button id="auto" class="primary" disabled>✦ Auto center / detectar</button>
+<button id="export" disabled>Exportar PNG corrigido</button>
+<button id="exportAll" disabled>Exportar todas as versões</button>
+<span class="status" id="status">Adicione uma ou mais imagens para começar.</span>
+</section>
+<div class="layout">
+<aside class="panel controls">
+<div class="section">Detecção da grade</div>
+<div class="field"><label>Colunas</label><input id="cols" type="number" min="1" max="100" value="4"></div>
+<div class="field"><label>Linhas</label><input id="rows" type="number" min="1" max="100" value="4"></div>
+<div class="field"><label>Detecção</label><select id="detect"><option value="auto">Automática</option><option value="grid">Grade informada</option></select></div>
+<div class="hint">O “Auto center” projeta o conteúdo nos eixos, usa os espaços vazios como separadores para achar cada quadro e depois remove espaços e quadros vazios, centralizando tudo. Se o arquivo não tiver fundo separável, informe linhas e colunas manualmente.</div>
+<hr style="border:0;border-top:1px solid var(--line);width:100%">
+<div class="section">Correção de padding</div>
+<div class="field"><label>Padding interno (px)</label><input id="padding" type="number" min="0" max="256" value="4"></div>
+<div class="field"><label>Margem de segurança</label><input id="margin" type="number" min="0" max="128" value="2"></div>
+<div class="field"><label>Escala uniforme</label><select id="scale"><option value="fit">Ajustar ao maior sprite</option><option value="original">Manter tamanho original</option></select></div>
+<div class="field"><label>Fundo</label><select id="background"><option value="transparent">Transparente</option><option value="white">Branco</option><option value="black">Preto</option></select></div>
+<button id="apply" disabled>Aplicar correção</button>
+<hr style="border:0;border-top:1px solid var(--line);width:100%">
+<div class="section">Animação</div>
+<div class="field"><label>FPS</label><input id="fps" type="number" min="1" max="60" value="8"></div>
+<div class="field"><label>Loop</label><select id="loop"><option value="1">Repetir</option><option value="0">Uma vez</option></select></div>
+<div class="field"><label>Zoom preview</label><input id="zoom" type="range" min="1" max="8" value="3"></div>
+<div class="field"><label>Frame atual</label><span id="frameCount">—</span></div>
+<button id="play" disabled>▶ Reproduzir</button>
+<div class="hint">O preview anima os frames da esquerda para a direita e de cima para baixo.</div>
+</aside>
+<section class="panel preview">
+<div class="section">Preview da spritesheet</div>
+<div class="stage"><canvas id="sheetCanvas"></canvas></div>
+<div class="previewrow"><label><input id="showGrid" type="checkbox" checked> Mostrar grade</label><label><input id="showBounds" type="checkbox" checked> Mostrar limites detectados</label><span class="hint" id="dimensions"></span></div>
+<div class="section">Preview da animação</div>
+<div class="stage" style="height:210px"><canvas id="animCanvas"></canvas></div>
+<div class="section" style="margin-top:14px">Frames detectados</div><div class="frames" id="frames"></div>
+</section>
+</div>
+</main>
+<script>
+(() => {
+const $=id=>document.getElementById(id);
+const state={items:[],active:0,playing:false,timer:null,frame:0};
+const sheet=$('sheetCanvas'),sctx=sheet.getContext('2d'),anim=$('animCanvas'),actx=anim.getContext('2d');
+const say=t=>$('status').textContent=t;
+const current=()=>state.items[state.active];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function loadImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>resolve({img,url});img.onerror=reject;img.src=url;});}
+function maxOf(a){let m=0;for(let i=0;i<a.length;i++)if(a[i]>m)m=a[i];return m;}
+// Maior divisor de N mais próximo do número de colunas desejado (evita células vazias na última linha).
+function bestCols(N,desired){let best=1,bestDiff=Infinity;for(let c=1;c<=N;c++)if(N%c===0){const d=Math.abs(c-desired);if(d<bestDiff){bestDiff=d;best=c;}}return best;}
+
+/* ---------- Máscara de conteúdo ---------- */
+// Usa o canal alfa quando existe; caso contrário considera "conteúdo" o que difere da cor das bordas.
+function buildMask(img){
+ const w=img.naturalWidth,h=img.naturalHeight;
+ const c=document.createElement('canvas');c.width=w;c.height=h;
+ const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0);
+ const {data}=x.getImageData(0,0,w,h);
+ let minA=255,maxA=0;
+ for(let i=3;i<data.length;i+=4){const a=data[i];if(a<minA)minA=a;if(a>maxA)maxA=a;}
+ const hasAlpha=minA<244&&(maxA-minA)>16;
+ const mask=new Uint8Array(w*h);
+ if(hasAlpha){
+  for(let i=0;i<w*h;i++)mask[i]=data[i*4+3]>12?1:0;
+ }else{
+  let r=0,g=0,b=0,n=0;
+  const add=(px,py)=>{const i=(py*w+px)*4;r+=data[i];g+=data[i+1];b+=data[i+2];n++;};
+  for(let px=0;px<w;px++){add(px,0);add(px,h-1);}
+  for(let py=0;py<h;py++){add(0,py);add(w-1,py);}
+  r/=n;g/=n;b/=n;
+  const thr=40*40;
+  for(let i=0;i<w*h;i++){const dr=data[i*4]-r,dg=data[i*4+1]-g,db=data[i*4+2]-b;mask[i]=(dr*dr+dg*dg+db*db)>thr?1:0;}
+ }
+ return {mask,w,h,hasAlpha};
+}
+// Faixas contínuas com conteúdo separadas por vazios (os "espaços" do spritesheet).
+function solidBands(counts,threshold){
+ const bands=[];let start=-1;
+ for(let i=0;i<counts.length;i++){
+  if(counts[i]>threshold){if(start<0)start=i;}
+  else if(start>=0){bands.push({start,end:i-1});start=-1;}
+ }
+ if(start>=0)bands.push({start,end:counts.length-1});
+ return bands;
+}
+function bandPixels(counts,b){let s=0;for(let i=b.start;i<=b.end;i++)s+=counts[i];return s;}
+function contentBounds(mask,w,h,x0,y0,x1,y1){
+ let minX=1e9,minY=1e9,maxX=-1,maxY=-1,area=0;
+ for(let y=y0;y<=y1;y++){const off=y*w;for(let x=x0;x<=x1;x++)if(mask[off+x]){area++;if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;}}
+ return maxX<0?null:{x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1,area};
+}
+// Projeta o conteúdo nos eixos X/Y e transforma os vazios em separadores de linhas/colunas.
+function analyzeSheet(img){
+ const {mask,w,h,hasAlpha}=buildMask(img);
+ const colCount=new Int32Array(w),rowCount=new Int32Array(h);
+ let content=0;
+ for(let y=0;y<h;y++){const off=y*w;for(let x=0;x<w;x++)if(mask[off+x]){colCount[x]++;rowCount[y]++;content++;}}
+ if(content===0)return null;
+ const maxCol=Math.max(1,maxOf(colCount)),maxRow=Math.max(1,maxOf(rowCount));
+ const colThr=hasAlpha?0:Math.max(1,Math.round(maxCol*0.01));
+ const rowThr=hasAlpha?0:Math.max(1,Math.round(maxRow*0.01));
+ const minCol=Math.max(2,maxCol*0.02),minRow=Math.max(2,maxRow*0.02);
+ const colBands=solidBands(colCount,colThr).filter(b=>bandPixels(colCount,b)>=minCol);
+ const rowBands=solidBands(rowCount,rowThr).filter(b=>bandPixels(rowCount,b)>=minRow);
+ if(!colBands.length||!rowBands.length)return null;
+ return {mask,w,h,colBands,rowBands};
+}
+
+/* ---------- Grade e renderização ---------- */
+function setCorrected(item,canvas,cols,rows,cellW,cellH){item.corrected=canvas;item.cellCols=cols;item.cellRows=rows;item.cellW=cellW;item.cellH=cellH;}
+function currentGrid(item){
+ if(item.corrected)return {cols:item.cellCols,rows:item.cellRows,cw:item.cellW,ch:item.cellH};
+ const cols=clamp(+$('cols').value||1,1,100),rows=clamp(+$('rows').value||1,1,100);
+ return {cols,rows,cw:item.img.naturalWidth/cols,ch:item.img.naturalHeight/rows};
+}
+function frameRects(item){
+ const g=currentGrid(item),out=[];
+ for(let r=0;r<g.rows;r++)for(let c=0;c<g.cols;c++)out.push({x:c*g.cw,y:r*g.ch,w:g.cw,h:g.ch,index:r*g.cols+c});
+ return out;
+}
+// Auto center: detecta cada quadro, descarta espaços/quadros vazios e centraliza tudo num grid uniforme.
+function buildRepacked(item){
+ const res=analyzeSheet(item.img);
+ if(!res)return null;
+ if(res.colBands.length<2&&res.rowBands.length<2)return null;
+ const {mask,w,h,colBands,rowBands}=res;
+ const pad=clamp(+$('padding').value||0,0,256),margin=clamp(+$('margin').value||0,0,128);
+ const minArea=Math.max(4,Math.round(w*h*0.000003)); // ignora células vazias/só com ruído
+ const boxes=[];let maxW=0,maxH=0;
+ for(const rb of rowBands)for(const cb of colBands){
+  const b=contentBounds(mask,w,h,cb.start,rb.start,cb.end,rb.end);
+  if(b&&b.area>=minArea){boxes.push(b);if(b.w>maxW)maxW=b.w;if(b.h>maxH)maxH=b.h;}
+ }
+ if(!boxes.length)return null;
+ const gap=pad+margin,cellW=maxW+2*gap,cellH=maxH+2*gap;
+ // Empacota num grid exato (colunas × linhas = total), sem sobrar célula vazia no final.
+ const N=boxes.length,cols=bestCols(N,colBands.length),rows=N/cols;
+ const out=document.createElement('canvas');out.width=cols*cellW;out.height=rows*cellH;
+ const octx=out.getContext('2d');octx.imageSmoothingEnabled=false;
+ const bg=$('background').value;if(bg!=='transparent'){octx.fillStyle=bg==='white'?'#fff':'#000';octx.fillRect(0,0,out.width,out.height);}
+ boxes.forEach((b,i)=>{const col=i%cols,row=(i/cols)|0;
+  octx.drawImage(item.img,b.x,b.y,b.w,b.h,col*cellW+(cellW-b.w)/2,row*cellH+(cellH-b.h)/2,b.w,b.h);});
+ setCorrected(item,out,cols,rows,cellW,cellH);
+ return {cols,rows,frames:N,empties:Math.max(0,colBands.length*rowBands.length-N)};
+}
+// Correção manual: mantém a grade informada e centraliza o conteúdo dentro de cada célula.
+function buildCorrected(item){
+ const cols=clamp(+$('cols').value||1,1,100),rows=clamp(+$('rows').value||1,1,100);
+ const cw=item.img.naturalWidth/cols,ch=item.img.naturalHeight/rows;
+ const cellW=Math.max(1,Math.floor(cw)),cellH=Math.max(1,Math.floor(ch));
+ const out=document.createElement('canvas');out.width=cellW*cols;out.height=cellH*rows;
+ const octx=out.getContext('2d');octx.imageSmoothingEnabled=false;
+ const bg=$('background').value;if(bg!=='transparent'){octx.fillStyle=bg==='white'?'#fff':'#000';octx.fillRect(0,0,out.width,out.height);}
+ const pad=clamp(+$('padding').value||0,0,256),margin=clamp(+$('margin').value||0,0,128);
+ const maxW=Math.max(1,cellW-2*(pad+margin)),maxH=Math.max(1,cellH-2*(pad+margin));
+ const {mask,w,h}=buildMask(item.img);
+ const boxes=[];let largestW=1,largestH=1;
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+  const x0=Math.round(c*cw),y0=Math.round(r*ch),x1=Math.min(w-1,Math.round((c+1)*cw)-1),y1=Math.min(h-1,Math.round((r+1)*ch)-1);
+  const b=contentBounds(mask,w,h,x0,y0,x1,y1)||{x:x0,y:y0,w:Math.max(1,x1-x0+1),h:Math.max(1,y1-y0+1)};
+  boxes.push(b);if(b.w>largestW)largestW=b.w;if(b.h>largestH)largestH=b.h;
+ }
+ const scale=$('scale').value==='fit'?Math.min(maxW/largestW,maxH/largestH):1;
+ boxes.forEach((b,i)=>{const col=i%cols,row=(i/cols)|0;const dw=Math.max(1,b.w*scale),dh=Math.max(1,b.h*scale);
+  octx.drawImage(item.img,b.x,b.y,b.w,b.h,col*cellW+(cellW-dw)/2,row*cellH+(cellH-dh)/2,dw,dh);});
+ setCorrected(item,out,cols,rows,cellW,cellH);
+ return out;
+}
+function renderSheet(){
+ const item=current();if(!item)return;
+ const g=currentGrid(item),src=item.corrected||item.img;
+ const W=Math.round(g.cw*g.cols),H=Math.round(g.ch*g.rows);
+ sheet.width=W;sheet.height=H;sctx.clearRect(0,0,W,H);sctx.imageSmoothingEnabled=false;
+ sctx.drawImage(src,0,0,W,H);
+ if($('showGrid').checked){sctx.save();sctx.strokeStyle='rgba(120,170,255,.65)';sctx.lineWidth=Math.max(1,W/1000);
+  for(let c=0;c<=g.cols;c++){sctx.beginPath();sctx.moveTo(c*g.cw,0);sctx.lineTo(c*g.cw,H);sctx.stroke();}
+  for(let r=0;r<=g.rows;r++){sctx.beginPath();sctx.moveTo(0,r*g.ch);sctx.lineTo(W,r*g.ch);sctx.stroke();}
+  sctx.restore();}
+ $('dimensions').textContent=`${W} × ${H}px · ${g.cols} colunas × ${g.rows} linhas`;
+ $('frameCount').textContent=`${g.cols*g.rows} frames`;
+ renderFrames();renderAnimation();
+}
+function renderFrames(){
+ const item=current();$('frames').innerHTML='';if(!item)return;
+ const rects=frameRects(item),source=item.corrected||item.img;
+ rects.forEach((r,i)=>{const wrap=document.createElement('div');wrap.className='frame'+(i===state.frame?' active':'');
+  const c=document.createElement('canvas');c.width=96;c.height=68;const x=c.getContext('2d');
+  x.imageSmoothingEnabled=false;
+  x.drawImage(source,r.x,r.y,r.w,r.h,0,0,96,68);
+  const n=document.createElement('div');n.textContent=`Frame ${i+1}`;wrap.append(c,n);wrap.onclick=()=>{state.frame=i;renderFrames();renderAnimation();};$('frames').append(wrap);
+ });
+}
+function renderAnimation(){
+ const item=current();if(!item)return;const rects=frameRects(item),r=rects[state.frame%rects.length],src=item.corrected||item.img;
+ const z=+$('zoom').value||3;anim.width=Math.max(1,Math.round(r.w*z));anim.height=Math.max(1,Math.round(r.h*z));
+ actx.clearRect(0,0,anim.width,anim.height);actx.imageSmoothingEnabled=false;
+ actx.drawImage(src,r.x,r.y,r.w,r.h,0,0,anim.width,anim.height);
+}
+function refreshTabs(){
+ $('tabs').innerHTML='';state.items.forEach((it,i)=>{const b=document.createElement('button');b.className='tab'+(i===state.active?' active':'');b.textContent=it.name;b.title='Selecionar versão';b.onclick=()=>{state.active=i;state.frame=0;sync();};$('tabs').append(b);});
+ const has=state.items.length>0;['auto','export','exportAll','apply','play'].forEach(id=>$(id).disabled=!has);
+}
+function sync(){refreshTabs();const it=current();if(it){if(it.corrected){$('cols').value=it.cellCols;$('rows').value=it.cellRows;}renderSheet();say(`${it.name} selecionada.`);}}
+function autoCenter(item){item.detected=null;item.corrected=null;const r=buildRepacked(item);if(r){$('cols').value=r.cols;$('rows').value=r.rows;}return r;}
+$('files').onchange=async e=>{
+ const added=[];
+ for(const file of e.target.files){try{const loaded=await loadImage(file);const it={name:file.name,img:loaded.img,url:loaded.url,corrected:null};state.items.push(it);added.push(it);}catch(err){say(`Não foi possível abrir ${file.name}`);}}
+ state.active=state.items.length-1;state.frame=0;
+ // Limpa automaticamente cada versão carregada (remove quadros vazios e espaços).
+ let cleaned=0;for(const it of added)if(buildRepacked(it))cleaned++;
+ refreshTabs();renderSheet();
+ say(cleaned?`${added.length} versão(ões) carregada(s) e limpa(s) automaticamente: quadros centralizados, sem espaços e sem quadros vazios.`:`${state.items.length} versão(ões) carregada(s). Não foi possível separar os quadros automaticamente — ajuste a grade manualmente.`);
+ e.target.value='';
+};
+$('auto').onclick=()=>{
+ const item=current();if(!item)return;
+ const r=autoCenter(item);
+ renderSheet();
+ if(r)say(`Auto center: ${r.frames} quadro(s) detectado(s) · ${r.empties} célula(s) vazia(s) removida(s). Quadros centralizados e alinhados, sem espaços.`);
+ else say('Não foi possível separar os quadros automaticamente. Informe linhas e colunas e use “Aplicar correção”.');
+};
+$('apply').onclick=()=>{const item=current();if(!item)return;buildCorrected(item);renderSheet();say('Correção aplicada: conteúdo centralizado em cada célula.');};
+$('cols').onchange=$('rows').onchange=()=>{const it=current();if(it){it.corrected=null;renderSheet();}};
+$('showGrid').onchange=$('showBounds').onchange=renderSheet;
+$('zoom').oninput=renderAnimation;
+$('play').onclick=()=>{
+ if(state.playing){clearInterval(state.timer);state.playing=false;$('play').textContent='▶ Reproduzir';return;}
+ state.playing=true;$('play').textContent='Ⅱ Pausar';
+ const tick=()=>{const item=current();if(!item)return;const total=frameRects(item).length;state.frame++;if(state.frame>=total){if($('loop').value==='0'){state.frame=total-1;clearInterval(state.timer);state.playing=false;$('play').textContent='▶ Reproduzir';}else state.frame=0;}renderFrames();renderAnimation();};
+ state.timer=setInterval(tick,1000/clamp(+$('fps').value||8,1,60));
+};
+function download(canvas,name){canvas.toBlob(blob=>{const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);},'image/png');}
+$('export').onclick=()=>{const item=current();if(!item)return;if(!item.corrected)buildCorrected(item);download(item.corrected,(item.name.replace(/\.[^.]+$/,'')||'spritesheet')+'_centered.png');say('Spritesheet PNG exportada.');};
+$('exportAll').onclick=()=>{state.items.forEach(item=>{if(!item.corrected)buildCorrected(item);download(item.corrected,(item.name.replace(/\.[^.]+$/,'')||'spritesheet')+'_centered.png');});say('Exportação de todas as versões iniciada.');};
+})();
+</script>
+</body>
+</html>
