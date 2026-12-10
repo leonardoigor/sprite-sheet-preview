@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpriteLab Rig — JSON → animações → spritesheet</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#161a22;--panel2:#1e2530;--line:#2b3442;--text:#edf2fb;--muted:#94a3b8;--accent:#79a9ff;--good:#71d6a0;--black:#000}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,Segoe UI,sans-serif}
+header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:19px;margin:0}header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+main{padding:18px;max-width:1600px;margin:auto}
+.toolbar,.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+button,.filebtn,select,input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 11px}
+button,.filebtn{cursor:pointer}button:hover,.filebtn:hover{border-color:var(--accent)}button.primary{background:#315a9d;border-color:#4778c2}button:disabled{opacity:.4;cursor:not-allowed}
+input[type=number]{width:74px}input[type=color]{padding:2px;width:38px;height:34px}input[type=range]{padding:0;accent-color:var(--accent)}input[type=file]{display:none}
+.layout{display:grid;grid-template-columns:minmax(420px,1fr) minmax(300px,380px);gap:14px;align-items:start}
+.stage{background:var(--black);border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;overflow:auto;min-height:320px;padding:10px}
+.stage canvas{display:block}
+.section{font-weight:650;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.hint{color:var(--muted);font-size:12px}
+.status{color:var(--good);font-size:12px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.tab.active{background:#315a9d;border-color:#4778c2}
+.field{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:7px 0}.field label{color:var(--muted)}
+hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.jlist{max-height:220px;overflow:auto;display:grid;gap:4px}
+.jrow{display:grid;grid-template-columns:14px 1fr 66px 66px 40px;gap:6px;align-items:center}
+.jrow .jname{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jdot{width:12px;height:12px;border-radius:50%;border:1px solid #000}
+.klist{display:flex;gap:6px;flex-wrap:wrap}
+.kchip{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 9px;cursor:pointer;font-size:12px}
+.kchip.active{border-color:var(--accent);color:#fff}
+textarea{width:100%;min-height:220px;background:#0d1017;color:#cfe1ff;border:1px solid var(--line);border-radius:9px;padding:10px;font:12px/1.5 ui-monospace,Consolas,monospace;resize:vertical}
+.sheetwrap{background:var(--black);border:1px solid var(--line);border-radius:10px;padding:8px;overflow:auto}
+.sheetwrap canvas{display:block;max-width:100%;image-rendering:auto}
+details{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px;margin-top:10px}
+summary{cursor:pointer;font-weight:600}
+pre{background:#0d1017;border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font-size:12px}
+a{color:var(--accent)}
+@media(max-width:980px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<div><h1>SpriteLab Rig</h1><p>Lê um JSON, monta a animação em esqueleto 2D (walk / run / jump) e exporta spritesheet.</p></div>
+<span class="hint">100% local · nada sai do navegador</span>
+</header>
+<main>
+<section class="toolbar">
+<label class="filebtn" for="file">＋ Importar JSON</label><input id="file" type="file" accept="application/json,.json">
+<button id="sample">Carregar exemplo</button>
+<button id="addKey">＋ Keyframe no frame atual</button>
+<button id="delKey">− Remover keyframe</button>
+<button id="play">▶ Reproduzir</button>
+<button id="expSheet" class="primary">Exportar spritesheet (anim atual)</button>
+<button id="expAll">Exportar todas as animações</button>
+<button id="expJson">Exportar JSON</button>
+<span class="status" id="status">Carregue um JSON ou clique em “Carregar exemplo”.</span>
+</section>
+<div class="layout">
+<section class="panel">
+<div class="section">Preview <span class="hint" id="dims"></span></div>
+<div class="tabs" id="tabs"></div>
+<div class="stage"><canvas id="preview"></canvas></div>
+<div class="field" style="margin-top:12px"><label>Frame <span id="frameLabel">0 / 0</span></label><input id="frame" type="range" min="0" max="0" value="0" style="flex:1"></div>
+<div class="field"><label>Zoom</label><input id="zoom" type="range" min="1" max="4" step="0.1" value="1.2"><label style="margin-left:14px"><input id="showMarker" type="checkbox" checked> Marcador</label><label><input id="showRing" type="checkbox" checked> Anel</label></div>
+<div class="section" style="margin-top:14px">Spritesheet <span class="hint" id="sheetDims"></span></div>
+<div class="sheetwrap"><canvas id="sheet"></canvas></div>
+<div class="field"><label>Colunas do sheet (0 = automático)</label><input id="sheetCols" type="number" min="0" max="64" value="0"></div>
+</section>
+<aside class="panel">
+<div class="section">Animação</div>
+<div class="field"><label>Nome</label><span class="hint" id="animName">—</span></div>
+<div class="field"><label>FPS</label><input id="fps" type="number" min="1" max="60" value="8"></div>
+<div class="field"><label>Loop</label><select id="loop"><option value="1">Sim</option><option value="0">Não</option></select></div>
+<div class="field"><label>Duração (frames)</label><input id="length" type="number" min="1" max="240" value="6"></div>
+<hr>
+<div class="section">Keyframes</div>
+<div class="klist" id="keys"></div>
+<div class="hint" style="margin-top:6px">Arraste as juntas no preview ou edite X/Y abaixo para ajustar o frame atual (cria/edita o keyframe automaticamente).</div>
+<hr>
+<div class="section">Juntas</div>
+<div class="jlist" id="joints"></div>
+<hr>
+<details>
+<summary>Schema do JSON (para o agente de IA)</summary>
+<pre id="schema"></pre>
+</details>
+<details open>
+<summary>JSON atual (editável)</summary>
+<textarea id="json" spellcheck="false"></textarea>
+<div class="field" style="margin-top:8px"><button id="applyJson" class="primary">Aplicar JSON</button><span class="hint" id="jsonMsg"></span></div>
+</details>
+</aside>
+</div>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const lerpPt=(p,q,t)=>({x:lerp(p.x,q.x,t),y:lerp(p.y,q.y,t)});
+
+/* ================= Paleta (extraída dos exemplos) ================= */
+const PAL={yellow:'#ffff40',cyan:'#00ffff',green:'#00ff55',lime:'#55ff00',orange:'#ffaa00',amber:'#ff5500',
+  violet:'#5500ff',blue:'#0000ff',azure:'#00aaff',magenta:'#ff00ff',spring:'#00ffc8',indigo:'#8c00ff',
+  gray:'#969696',white:'#d7d7d7',red:'#ff0000'};
+
+/* ================= Exemplo embutido (walk / run / jump) ================= */
+const SAMPLE={
+ version:1,name:'hero',
+ size:{w:512,h:512},background:'#000000',
+ marker:{x:441,y:67,r:20,width:6,color:PAL.yellow},
+ root:'pelvis',
+ ring:{joint:'pelvis',rx:30,ry:20,color:PAL.gray,width:5},
+ facing:{joint:'spine',size:26,angle:0},
+ joints:{
+  pelvis:{x:256,y:308,color:PAL.white},
+  spine:{x:256,y:238,color:PAL.white},
+  neck:{x:256,y:192,color:PAL.magenta},
+  head:{x:256,y:150,color:PAL.magenta},
+  shoulderL:{x:212,y:228,color:PAL.orange},shoulderR:{x:300,y:228,color:PAL.orange},
+  elbowL:{x:190,y:282,color:PAL.amber},elbowR:{x:322,y:282,color:PAL.amber},
+  handL:{x:176,y:336,color:PAL.cyan},handR:{x:336,y:336,color:PAL.cyan},
+  hipL:{x:230,y:312,color:PAL.green},hipR:{x:282,y:312,color:PAL.green},
+  kneeL:{x:226,y:388,color:PAL.azure},kneeR:{x:286,y:388,color:PAL.azure},
+  footL:{x:222,y:462,color:PAL.blue},footR:{x:290,y:462,color:PAL.blue}
+ },
+ bones:[
+  {a:'spine',b:'pelvis',color:PAL.green,width:10},
+  {a:'neck',b:'spine',color:PAL.lime,width:10},
+  {a:'head',b:'neck',color:PAL.spring,width:10},
+  {a:'spine',b:'shoulderL',color:PAL.green,width:8},{a:'spine',b:'shoulderR',color:PAL.green,width:8},
+  {a:'shoulderL',b:'elbowL',color:PAL.orange,width:8},{a:'elbowL',b:'handL',color:PAL.amber,width:8},
+  {a:'shoulderR',b:'elbowR',color:PAL.orange,width:8},{a:'elbowR',b:'handR',color:PAL.amber,width:8},
+  {a:'pelvis',b:'hipL',color:PAL.green,width:8},{a:'pelvis',b:'hipR',color:PAL.green,width:8},
+  {a:'hipL',b:'kneeL',color:PAL.azure,width:9},{a:'kneeL',b:'footL',color:PAL.blue,width:9},
+  {a:'hipR',b:'kneeR',color:PAL.azure,width:9},{a:'kneeR',b:'footR',color:PAL.blue,width:9}
+ ],
+ animations:{
+  walk:{fps:8,loop:true,length:6,keys:[
+   {t:0,pose:{elbowL:[172,282],handL:[162,336],shoulderL:[212,228],
+     elbowR:[340,282],handR:[350,336],
+     hipL:[230,312],kneeL:[244,350],footL:[252,402],
+     hipR:[282,312],kneeR:[286,388],footR:[290,462]}},
+   {t:3,pose:{elbowL:[172,282],handL:[162,336],
+     elbowR:[340,282],handR:[350,336],
+     hipL:[230,312],kneeL:[226,388],footL:[222,462],
+     hipR:[282,312],kneeR:[296,350],footR:[304,402]}}
+  ]},
+  run:{fps:12,loop:true,length:6,keys:[
+   {t:0,pose:{spine:[256,258],neck:[256,214],head:[256,172],
+     elbowL:[152,272],handL:[112,300],elbowR:[360,272],handR:[400,300],
+     hipL:[230,316],kneeL:[252,342],footL:[264,386],
+     hipR:[282,316],kneeR:[286,392],footR:[290,468]}},
+   {t:3,pose:{spine:[256,258],neck:[256,214],head:[256,172],
+     elbowL:[152,272],handL:[112,300],elbowR:[360,272],handR:[400,300],
+     hipL:[230,316],kneeL:[226,392],footL:[222,468],
+     hipR:[282,316],kneeR:[292,342],footR:[304,386]}}
+  ]},
+  jump:{fps:10,loop:false,length:6,keys:[
+   {t:0,pose:{}},
+   {t:1,pose:{pelvis:[256,352],spine:[256,288],neck:[256,244],head:[256,202],
+     elbowL:[200,300],handL:[196,356],elbowR:[312,300],handR:[316,356],
+     hipL:[236,356],kneeL:[264,398],footL:[288,452],
+     hipR:[276,356],kneeR:[248,398],footR:[224,452]}},
+   {t:2,pose:{pelvis:[256,282],spine:[256,214],neck:[256,168],head:[256,126],
+     elbowL:[214,188],handL:[206,138],elbowR:[298,188],handR:[306,138],
+     hipL:[234,286],kneeL:[228,352],footL:[224,418],
+     hipR:[278,286],kneeR:[284,352],footR:[288,418]}},
+   {t:3,pose:{pelvis:[256,300],spine:[256,232],neck:[256,188],head:[256,146],
+     elbowL:[214,220],handL:[212,166],elbowR:[298,220],handR:[300,166],
+     hipL:[234,320],kneeL:[250,360],footL:[260,410],
+     hipR:[278,320],kneeR:[262,360],footR:[252,410]}},
+   {t:4,pose:{pelvis:[256,326],spine:[256,256],neck:[256,212],head:[256,170],
+     elbowL:[210,250],handL:[206,204],elbowR:[302,250],handR:[306,204],
+     hipL:[234,336],kneeL:[230,400],footL:[226,458],
+     hipR:[278,336],kneeR:[282,400],footR:[286,458]}},
+   {t:5,pose:{pelvis:[256,352],spine:[256,288],neck:[256,244],head:[256,202],
+     elbowL:[200,300],handL:[196,356],elbowR:[312,300],handR:[316,356],
+     hipL:[236,356],kneeL:[264,398],footL:[288,452],
+     hipR:[276,356],kneeR:[248,398],footR:[224,452]}}
+  ]}
+ },
+ sheetCols:3
+};
+
+const SCHEMA=`{
+  "name": "hero",
+  "size": { "w": 512, "h": 512 },
+  "background": "#000000",
+  "marker":  { "x": 441, "y": 67, "r": 20, "width": 6, "color": "#ffff40" },
+  "root": "pelvis",
+  "ring":    { "joint": "pelvis", "rx": 30, "ry": 20, "color": "#969696", "width": 5 },
+  "facing":  { "joint": "spine", "size": 26, "angle": 0 },
+  "bones":   [ { "a": "spine", "b": "pelvis", "color": "#00ff55", "width": 10 } ],
+  "joints":  { "pelvis": { "x": 256, "y": 308, "color": "#d7d7d7" } },
+  "animations": {
+    "walk": {
+      "fps": 8, "loop": true, "length": 6,
+      "keys": [ { "t": 0, "pose": { "kneeL": [244, 350] } },
+                { "t": 3, "pose": { "kneeL": [226, 388] } } ]
+    }
+  }
+}
+// pose: mapa junta -> [x, y]. Keys esparsas: juntas ausentes herdam a pose anterior (e a de repouso no início).
+// A interpolação é linear entre keyframes; com loop, o último key volta ao primeiro no fim da duração.`;
+
+const state={doc:null,anim:null,frame:0,playing:false,timer:null,sel:null,drag:null,zoom:1.2,jointInputs:{}};
+
+/* ================= Normalização / poses ================= */
+function normalizeDoc(d){
+ d.size=d.size||{};d.size.w=+d.size.w||512;d.size.h=+d.size.h||512;
+ d.background=d.background||'#000000';
+ d.joints=d.joints||{};d.bones=d.bones||[];d.animations=d.animations||{};
+ for(const k in d.animations){const a=d.animations[k];
+  a.keys=Array.isArray(a.keys)?a.keys:[];
+  a.keys.forEach(x=>{if(typeof x.t!=='number')x.t=+x.t||0;});
+  a.fps=+a.fps||8;a.loop=a.loop!==false;
+  if(!a.length){let m=0;a.keys.forEach(x=>m=Math.max(m,x.t));a.length=m+1;}
+  a.length=clamp(+a.length||1,1,240);
+ }
+ return d;
+}
+function restPose(doc){const o={};for(const n in doc.joints){const j=doc.joints[n];o[n]={x:+j.x||0,y:+j.y||0};}return o;}
+function normPose(p){const o={};for(const k in p){const v=p[k];o[k]=Array.isArray(v)?{x:+v[0]||0,y:+v[1]||0}:{x:+v.x||0,y:+v.y||0};}return o;}
+function fullPoses(doc,anim){
+ const out=[];let cur=restPose(doc);
+ const keys=[...anim.keys].sort((a,b)=>a.t-b.t);
+ for(const k of keys){cur={...cur,...normPose(k.pose)};out.push({t:k.t,pose:{...cur}});}
+ return out;
+}
+function poseAt(doc,anim,f){
+ const full=fullPoses(doc,anim);
+ if(!full.length)return restPose(doc);
+ if(full.length===1)return full[0].pose;
+ let a=null,b=null;
+ for(const k of full){if(k.t<=f)a=k;if(k.t>=f&&!b)b=k;}
+ if(!a)a=full[full.length-1];
+ if(!b){ if(anim.loop) b={t:anim.length,pose:full[0].pose}; else b=a; }
+ const span=(b.t-a.t)||1,tt=clamp((f-a.t)/span,0,1);
+ const o={};
+ for(const n in a.pose)o[n]=b.pose[n]?lerpPt(a.pose[n],b.pose[n],tt):a.pose[n];
+ return o;
+}
+function framesOf(doc,anim){const a=doc.animations[anim];const out=[];for(let i=0;i<a.length;i++)out.push(poseAt(doc,a,i));return out;}
+
+/* ================= Desenho ================= */
+function roundRect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function drawMarker(ctx,m){
+ const r=+m.r||20,w=+m.width||6;ctx.strokeStyle=m.color||PAL.yellow;ctx.lineWidth=w;
+ ctx.beginPath();ctx.arc(m.x,m.y,r,0,Math.PI*2);ctx.stroke();
+ const d=r*0.72;ctx.beginPath();ctx.moveTo(m.x-d,m.y-d);ctx.lineTo(m.x+d,m.y+d);ctx.stroke();
+}
+function drawFacing(ctx,p,size,angle){
+ const s=size||24;ctx.save();ctx.translate(p.x,p.y);ctx.rotate((angle||0));ctx.fillStyle=PAL.red;roundRect(ctx,-s/2,-s/2,s,s,5);ctx.fill();
+ const t=s*0.66;ctx.fillStyle='#ffffff';ctx.beginPath();ctx.moveTo(-t/2,-t/2);ctx.lineTo(t/2,-t/2);ctx.lineTo(0,t/2);ctx.closePath();ctx.fill();ctx.restore();
+}
+function drawSkeleton(ctx,doc,pose,opt){
+ opt=opt||{};
+ ctx.fillStyle=opt.background||doc.background||'#000';ctx.fillRect(0,0,doc.size.w,doc.size.h);
+ ctx.lineCap='round';ctx.lineJoin='round';
+ if(opt.ring!==false&&doc.ring&&pose[doc.ring.joint]){const p=pose[doc.ring.joint];
+  ctx.strokeStyle=doc.ring.color||PAL.gray;ctx.lineWidth=+doc.ring.width||5;
+  ctx.beginPath();ctx.ellipse(p.x,p.y,+doc.ring.rx||30,+doc.ring.ry||20,0,0,Math.PI*2);ctx.stroke();}
+ for(const b of doc.bones){const a=pose[b.a],c=pose[b.b];if(!a||!c)continue;
+  ctx.strokeStyle=b.color||'#fff';ctx.lineWidth=+b.width||9;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(c.x,c.y);ctx.stroke();}
+ for(const n in pose){const j=doc.joints[n]||{};const p=pose[n];
+  ctx.fillStyle=j.color||'#fff';ctx.beginPath();ctx.arc(p.x,p.y,+j.r||7,0,Math.PI*2);ctx.fill();}
+ if(doc.facing&&pose[doc.facing.joint])drawFacing(ctx,pose[doc.facing.joint],doc.facing.size,doc.facing.angle);
+ if(opt.marker!==false&&doc.marker)drawMarker(ctx,doc.marker);
+}
+
+/* ================= Preview ================= */
+function animObj(){return state.doc&&state.doc.animations[state.anim];}
+function renderPreview(){
+ const doc=state.doc;if(!doc)return;const cv=$('preview');cv.width=doc.size.w;cv.height=doc.size.h;
+ const ctx=cv.getContext('2d');
+ const anim=animObj();const pose=anim?poseAt(doc,anim,state.frame):restPose(doc);
+ drawSkeleton(ctx,doc,pose,{marker:$('showMarker').checked,ring:$('showRing').checked});
+ cv.style.width=(doc.size.w*state.zoom)+'px';cv.style.height=(doc.size.h*state.zoom)+'px';
+ $('dims').textContent=`${doc.size.w} × ${doc.size.h}px`;
+}
+function sheetColumns(){const a=animObj();const custom=+$('sheetCols').value||0;
+ if(custom>0)return custom;return Math.max(1,Math.ceil(Math.sqrt(a.length)));}
+function buildSheet(animName){
+ const doc=state.doc,a=doc.animations[animName];if(!a)return null;
+ const cols=sheetColumns(),rows=Math.ceil(a.length/cols);
+ const out=document.createElement('canvas');out.width=cols*doc.size.w;out.height=rows*doc.size.h;
+ const ctx=out.getContext('2d');
+ for(let i=0;i<a.length;i++){const c=i%cols,r=(i/cols)|0;
+  const pose=poseAt(doc,a,i);
+  ctx.save();ctx.translate(c*doc.size.w,r*doc.size.h);drawSkeleton(ctx,doc,pose,{marker:$('showMarker').checked,ring:$('showRing').checked,
+   background:doc.background});ctx.restore();}
+ return {canvas:out,cols,rows};
+}
+function renderSheet(){
+ const s=buildSheet(state.anim);if(!s)return;const cv=$('sheet');cv.width=s.canvas.width;cv.height=s.canvas.height;
+ cv.getContext('2d').drawImage(s.canvas,0,0);cv.style.width='';cv.style.height='';
+ $('sheetDims').textContent=`${s.canvas.width} × ${s.canvas.height}px · ${s.cols}×${s.rows}`;
+}
+
+/* ================= Controles ================= */
+function animLength(){const a=animObj();return a?a.length:1;}
+function setFrame(f){state.frame=clamp(f,0,animLength()-1);$('frame').value=state.frame;
+ $('frameLabel').textContent=`${state.frame+1} / ${animLength()}`;
+ renderPreview();syncJointInputs();markKeyChips(frameKeyIndex());}
+function frameKeyIndex(){const a=animObj();return a?a.keys.findIndex(k=>k.t===state.frame):-1;}
+function buildTabs(){
+ const box=$('tabs');box.innerHTML='';
+ for(const name in state.doc.animations){const b=document.createElement('button');
+  b.className='tab'+(name===state.anim?' active':'');b.textContent=name;
+  b.onclick=()=>{state.anim=name;state.frame=0;refreshAnimUI();};box.append(b);}
+}
+function refreshAnimUI(){
+ const a=animObj();if(!a)return;
+ state.frame=clamp(state.frame,0,a.length-1);
+ $('animName').textContent=state.anim;$('fps').value=a.fps;$('loop').value=a.loop?'1':'0';$('length').value=a.length;
+ $('frame').max=a.length-1;buildTabs();buildKeyChips();buildJointList();setFrame(state.frame);renderSheet();
+ $('schema').textContent=SCHEMA;
+}
+function buildKeyChips(){
+ const box=$('keys');box.innerHTML='';const a=animObj();if(!a)return;
+ const sorted=[...a.keys].sort((x,y)=>x.t-y.t);
+ if(!sorted.length){box.innerHTML='<span class="hint">Sem keyframes — adicione um.</span>';return;}
+ sorted.forEach(k=>{const c=document.createElement('div');c.className='kchip';c.textContent='t'+k.t;
+  c.onclick=()=>setFrame(k.t);box.append(c);});
+ markKeyChips(frameKeyIndex());
+}
+function markKeyChips(idx){[...$('keys').querySelectorAll('.kchip')].forEach((c,i)=>c.classList.toggle('active',i===idx));}
+function buildJointList(){
+ const box=$('joints');box.innerHTML='';state.jointInputs={};const doc=state.doc;
+ for(const n in doc.joints){const j=doc.joints[n];
+  const row=document.createElement('div');row.className='jrow';
+  const dot=document.createElement('span');dot.className='jdot';dot.style.background=j.color||'#fff';
+  const name=document.createElement('span');name.className='jname';name.textContent=n;
+  const xi=document.createElement('input');xi.type='number';xi.dataset.j=n;xi.dataset.c='x';
+  const yi=document.createElement('input');yi.type='number';yi.dataset.j=n;yi.dataset.c='y';
+  const ci=document.createElement('input');ci.type='color';ci.value=j.color||'#ffffff';ci.dataset.j=n;ci.dataset.c='color';
+  xi.onchange=yi.onchange=()=>{setJoint(state.frame,n,+xi.value,+yi.value);refreshJson();};
+  ci.onchange=()=>{j.color=ci.value;dot.style.background=ci.value;renderPreview();renderSheet();syncJointInputs();refreshJson();};
+  state.jointInputs[n]={x:xi,y:yi};
+  row.append(dot,name,xi,yi,ci);box.append(row);
+ }
+}
+function syncJointInputs(){
+ const pose=animObj()?poseAt(state.doc,animObj(),state.frame):restPose(state.doc);
+ for(const n in state.jointInputs){const p=pose[n];if(!p)continue;
+  const e=state.jointInputs[n];
+  if(document.activeElement!==e.x)e.x.value=Math.round(p.x);
+  if(document.activeElement!==e.y)e.y.value=Math.round(p.y);}
+}
+function ensureKey(f){
+ const a=animObj();let k=a.keys.find(k=>k.t===f);
+ if(!k){const pose=poseAt(state.doc,a,f);const pp={};for(const n in pose)pp[n]=[Math.round(pose[n].x),Math.round(pose[n].y)];
+  k={t:f,pose:pp};a.keys.push(k);}
+ return k;
+}
+function setJoint(f,n,x,y){const k=ensureKey(f);k.pose[n]=[Math.round(x),Math.round(y)];
+ renderPreview();renderSheet();syncJointInputs();buildKeyChips();}
+
+/* ================= Drag nas juntas ================= */
+function mousePos(e){const cv=$('preview'),r=cv.getBoundingClientRect();
+ return {x:(e.clientX-r.left)*(cv.width/r.width),y:(e.clientY-r.top)*(cv.height/r.height)};}
+$('preview').addEventListener('mousedown',e=>{
+ if(!state.doc)return;const p=mousePos(e);const pose=animObj()?poseAt(state.doc,animObj(),state.frame):restPose(state.doc);
+ let best=null,bd=1e9;for(const n in pose){const d=Math.hypot(pose[n].x-p.x,pose[n].y-p.y);if(d<bd){bd=d;best=n;}}
+ if(bd<Math.max(12,state.doc.size.w*0.03)){state.drag={n:best};state.sel=best;}
+});
+window.addEventListener('mousemove',e=>{
+ if(!state.drag)return;const p=mousePos(e);setJoint(state.frame,state.drag.n,clamp(p.x,0,state.doc.size.w),clamp(p.y,0,state.doc.size.h));
+});
+window.addEventListener('mouseup',()=>{if(state.drag){state.drag=null;refreshJson();}});
+
+/* ================= Import / Export ================= */
+function download(blobOrCanvas,name,type){
+ let blob;if(blobOrCanvas instanceof HTMLCanvasElement){blobOrCanvas.toBlob(b=>save(b,name),'image/png');return;}
+ save(new Blob([blobOrCanvas],{type:type||'application/json'}),name);
+ function save(b,n){const a=document.createElement('a'),u=URL.createObjectURL(b);a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);}
+}
+function refreshJson(){$('json').value=JSON.stringify(state.doc,null,1);}
+function loadDoc(d,msg){
+ state.doc=normalizeDoc(d);
+ const names=Object.keys(state.doc.animations);
+ state.anim=names[0]||null;state.frame=0;
+ $('sheetCols').value=state.doc.sheetCols||0;
+ refreshAnimUI();refreshJson();
+ say(msg||`JSON carregado: ${names.length} animação(ões).`);
+}
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{loadDoc(JSON.parse(await f.text()),`${f.name} carregado.`);}catch(err){say('JSON inválido: '+err.message);}
+ e.target.value='';};
+$('applyJson').onclick=()=>{try{loadDoc(JSON.parse($('json').value),'JSON aplicado.');$('jsonMsg').textContent='OK';}
+ catch(err){$('jsonMsg').textContent='Erro: '+err.message;say('JSON inválido: '+err.message);}};
+$('sample').onclick=()=>loadDoc(JSON.parse(JSON.stringify(SAMPLE)),'Exemplo carregado (walk / run / jump).');
+
+$('expSheet').onclick=()=>{if(!state.doc)return;const s=buildSheet(state.anim);const n=(state.doc.name||'rig');download(s.canvas,`${n}_${state.anim}.png`);say(`Spritesheet "${state.anim}" exportada (${s.canvas.width}×${s.canvas.height}).`);};
+$('expAll').onclick=()=>{if(!state.doc)return;for(const name in state.doc.animations){const s=buildSheet(name);download(s.canvas,`${state.doc.name||'rig'}_${name}.png`);}say('Exportação de todas as animações iniciada.');};
+$('expJson').onclick=()=>{if(!state.doc)return;download(JSON.stringify(state.doc,null,1),`${state.doc.name||'rig'}.json`);say('JSON exportado.');};
+
+/* ================= Animação / eventos ================= */
+$('play').onclick=()=>{
+ if(state.playing){clearInterval(state.timer);state.playing=false;$('play').textContent='▶ Reproduzir';return;}
+ state.playing=true;$('play').textContent='Ⅱ Pausar';
+ state.timer=setInterval(()=>{const a=animObj();if(!a)return;let f=state.frame+1;
+  if(f>=a.length){if(a.loop)f=0;else{f=a.length-1;clearInterval(state.timer);state.playing=false;$('play').textContent='▶ Reproduzir';}}
+  setFrame(f);},1000/clamp(+$('fps').value||8,1,60));
+};
+$('frame').oninput=()=>{state.frame=+$('frame').value;$('frameLabel').textContent=`${state.frame+1} / ${animLength()}`;renderPreview();syncJointInputs();markKeyChips(frameKeyIndex());};
+$('zoom').oninput=()=>{state.zoom=+$('zoom').value;renderPreview();};
+$('showMarker').onchange=$('showRing').onchange=()=>{renderPreview();renderSheet();};
+$('sheetCols').onchange=renderSheet;
+$('fps').onchange=()=>{const a=animObj();if(a)a.fps=clamp(+$('fps').value||8,1,60);refreshJson();};
+$('loop').onchange=()=>{const a=animObj();if(a){a.loop=$('loop').value==='1';refreshJson();}};
+$('length').onchange=()=>{const a=animObj();if(a){a.length=clamp(+$('length').value||1,1,240);refreshAnimUI();refreshJson();}};
+$('addKey').onclick=()=>{if(!animObj())return;ensureKey(state.frame);buildKeyChips();renderPreview();refreshJson();say(`Keyframe criado no frame ${state.frame+1}.`);};
+$('delKey').onclick=()=>{const a=animObj();if(!a)return;const i=a.keys.findIndex(k=>k.t===state.frame);
+ if(i>=0){a.keys.splice(i,1);buildKeyChips();renderPreview();renderSheet();refreshJson();say('Keyframe removido.');}
+ else say('Não há keyframe exatamente neste frame.');};
+window.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='TEXTAREA'&&e.target.tagName!=='INPUT'){e.preventDefault();$('play').click();}});
+
+function say(t){$('status').textContent=t;}
+$('schema').textContent=SCHEMA;
+loadDoc(JSON.parse(JSON.stringify(SAMPLE)),'Exemplo carregado (walk / run / jump). Use ▶ para reproduzir e exporte o spritesheet.');
+})();
+</script>
+</body>
+</html>
