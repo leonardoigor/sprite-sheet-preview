@@ -35,8 +35,7 @@ tamanho, cor e posição bem definidos, para o modelo entender a pose em cada fr
 | Direção (quadrado) | `#ff0000` |
 | Torso / quadril | `#d7d7d7` |
 | Coluna | `#00ff55` |
-| Pescoço | `#55ff00` |
-| Cabeça | `#00ffc8` |
+| Pescoço / Cabeça (junta) | `#ff00ff` |
 | Ombro | `#ffaa00` |
 | Cotovelo | `#ff5500` |
 | Mão | `#00ffff` |
@@ -96,6 +95,8 @@ Cada animação é:
   (e a pose de repouso no início). Assim você só precisa mover o que muda.
 - Interpolação é **linear** entre keyframes. Com `loop: true`, o último key volta ao
   primeiro no fim da duração.
+- `facingAngle` (opcional, graus): gira o **indicador de direção** (quadrado vermelho +
+  triângulo) daquela animação. Útil no modo top-down. Default `0` (aponta para baixo).
 
 ### Guia de poses
 
@@ -130,6 +131,52 @@ impulso/esticar no ar (t=2) → ápice (t=3) → queda (t=4) → aterrissar (t=5
   "sheetCols": 3
 }
 ```
+
+## Modo top-down (5 direções)
+
+Para jogos top-down, o esqueleto é montado **visto de cima** e cada animação é uma
+**direção**. Nomeie como `<ataque>_<direção>` (ex.: `punch1_down`).
+
+### Direções
+
+Autorize **5 direções** (lado direito + centro) e **espelhe** as outras 3 no jogo:
+
+| Autorar | Ângulo (graus) | Espelhado (código) |
+|---|---|---|
+| `down` | 0 | — (simétrico) |
+| `down-right` | −45 | `down-left` |
+| `right` | −90 | `left` |
+| `up-right` | −135 | `up-left` |
+| `up` | −180 | — |
+
+O ângulo gira todos os pontos em torno do centro do corpo (frente = "down" = sul = +Y).
+Grave o mesmo ângulo em `facingAngle` na animação para o indicador de direção apontar certo.
+
+### Pose base top-down (frente = "down" = sul)
+
+Mapa `junta -> [x, y]` da guarda, dentro da célula 512×512 (centro do corpo ≈ 256,280):
+
+```
+pelvis [256,300]  spine [256,244]  neck [256,208]  head [256,168]
+shoulderL [222,236]  shoulderR [290,236]
+elbowL [214,272]  handL [238,296]  elbowR [298,272]  handR [274,296]
+hipL [238,306]  hipR [274,306]  kneeL [234,358]  kneeR [278,358]
+footL [230,410]  footR [282,410]
+```
+
+Cada keyframe deve ter a **pose completa** (todas as juntas), já rotacionada — não deixe
+juntas herdarem a pose de repouso, pois ela está na orientação "down" e ficaria errada
+nas demais direções.
+
+### Combo de soco (exemplo)
+
+4 ataques × 5 direções = **20 animações**, cada uma com `length: 12`, `loop: false`
+(veja `punch_combo_topdown.json`):
+
+- `punch1` — jab (mão da frente, reto para frente).
+- `punch2` — cross (mão de trás + rotação do tronco).
+- `punch3` — hook (gancho horizontal).
+- `punch4` — uppercut (mão de trás subindo).
 
 ## Como validar
 

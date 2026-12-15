@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprite Sheet Generator — Three.js</title>
+<style>
+  :root {
+    --bg: #14161b; --panel: #1c1f26; --panel2: #232731; --line: #2f3440;
+    --text: #e6e8ee; --muted: #9097a6; --accent: #5b9dff; --accent2: #3f7fe0; --ok: #4fc47f; --warn: #e0a84f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  #app { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px 1fr; }
+
+  aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px 14px 24px; }
+  aside h1 { font-size: 15px; margin: 0 0 12px; letter-spacing: .2px; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 10px 10px 6px; margin: 0 0 12px; background: var(--panel2); }
+  legend { padding: 0 6px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .row > label:first-child { flex: 0 0 104px; color: var(--muted); }
+  .row > .grow { flex: 1; min-width: 0; }
+  .row output { flex: 0 0 42px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type=number], select { width: 100%; background: #12141a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 6px; font: inherit; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=checkbox] { accent-color: var(--accent); }
+  input[type=color] { width: 40px; height: 26px; border: 1px solid var(--line); background: none; padding: 0; border-radius: 4px; }
+  .check { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; cursor: pointer; }
+  .file { display: block; margin-bottom: 8px; }
+  .file span { display: block; color: var(--muted); margin-bottom: 4px; }
+  .file input { width: 100%; font-size: 12px; color: var(--muted); }
+  .seg { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+  .seg button { flex: 1; min-width: 34px; padding: 5px 0; background: #12141a; color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--accent2); border-color: var(--accent); }
+  .btn { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid var(--line); background: #2a2f3a;
+    color: var(--text); font: 600 13px system-ui; cursor: pointer; margin-bottom: 8px; }
+  .btn:hover:not(:disabled) { filter: brightness(1.15); }
+  .btn.primary { background: var(--accent2); border-color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btns2 { display: flex; gap: 8px; } .btns2 .btn { flex: 1; }
+  .hint { color: var(--muted); font-size: 11.5px; margin: 2px 0 8px; }
+  .info { color: var(--muted); font-size: 12px; white-space: pre-line; }
+
+  main { display: grid; grid-template-rows: minmax(260px, 46%) 1fr; min-height: 0; }
+  #viewport { position: relative; border-bottom: 1px solid var(--line); min-height: 0;
+    background: radial-gradient(ellipse at center, #262a33 0%, #15171c 75%); }
+  #viewport canvas { display: block; width: 100%; height: 100%; }
+  #drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+    gap: 6px; color: var(--muted); pointer-events: none; text-align: center; }
+  #drop b { color: var(--text); font-size: 15px; }
+  #drop[hidden], #sheetBox[hidden] { display: none; }
+  #viewport.dragging { outline: 2px dashed var(--accent); outline-offset: -8px; }
+  #status { position: absolute; left: 10px; bottom: 8px; color: var(--muted); font-size: 12px; pointer-events: none; }
+  #vpTools { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; }
+  #vpTools button { background: rgba(20,22,27,.8); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 5px 10px; cursor: pointer; font: inherit; }
+  #progress { position: absolute; left: 0; top: 0; height: 3px; background: var(--accent); width: 0; transition: width .1s; }
+
+  #output { display: grid; grid-template-columns: 1fr 280px; min-height: 0; }
+  #sheetWrap { overflow: auto; padding: 14px; min-height: 0; }
+  #sheetHead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: var(--muted); flex-wrap: wrap; }
+  #sheetHead select { width: auto; }
+  .checker { background-color: #2b2f38;
+    background-image: linear-gradient(45deg, #353a45 25%, transparent 25%), linear-gradient(-45deg, #353a45 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #353a45 75%), linear-gradient(-45deg, transparent 75%, #353a45 75%);
+    background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+  #sheetBox { position: relative; display: inline-block; line-height: 0; }
+  #sheet { display: block; }
+  #gridOverlay { position: absolute; inset: 0; pointer-events: none; }
+  .pixel { image-rendering: pixelated; }
+  #empty { color: var(--muted); padding: 30px 0; }
+
+  #animSide { border-left: 1px solid var(--line); padding: 14px; background: var(--panel); overflow-y: auto; }
+  #animSide h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  #animBox { width: 100%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 8px;
+    border: 1px solid var(--line); margin-bottom: 10px; overflow: hidden; }
+  #anim { max-width: 100%; max-height: 100%; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script src="nav.js"></script>
+<div id="app">
+<aside>
+  <h1>Sprite Sheet Generator</h1>
+
+  <fieldset>
+    <legend>Modelo</legend>
+    <label class="file"><span>Modelo (.fbx, .glb)</span><input id="modelFile" type="file" accept=".fbx,.glb,.gltf"></label>
+    <label class="file"><span>Animações extras (opcional, várias)</span><input id="animFiles" type="file" accept=".fbx,.glb,.gltf" multiple></label>
+    <div class="hint">Mixamo: baixe o personagem <b>With Skin</b> e as outras animações <b>Without Skin</b>. Também dá para arrastar os arquivos na área 3D.</div>
+    <div id="modelInfo" class="info"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Animação</legend>
+    <div class="row"><label>Clip</label><select id="clip" class="grow"></select></div>
+    <label class="check"><input id="inPlace" type="checkbox" checked> Remover deslocamento (in place)</label>
+    <label class="check"><input id="loop" type="checkbox" checked> Animação em loop</label>
+    <div class="hint">Loop: o último frame não repete o primeiro. Desligado: o primeiro e o último frame ficam nas pontas do clip.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Sheet</legend>
+    <div class="row"><label>Passos (frames)</label><div class="seg" id="framesSeg" data-values="2,4,8,12,24,48" data-default="8"></div></div>
+    <div class="row"><label>Direções</label><div class="seg" id="dirsSeg" data-values="2,4,8,12" data-default="8"></div></div>
+    <div class="row"><label>Célula (px)</label>
+      <input id="cellW" type="number" min="8" max="2048" value="128" class="grow"> ×
+      <input id="cellH" type="number" min="8" max="2048" value="128" class="grow"></div>
+    <div class="row"><label>Supersample</label><select id="ss" class="grow">
+      <option value="1">1× (mais rápido)</option><option value="2" selected>2×</option><option value="4">4× (mais suave)</option></select></div>
+    <label class="check"><input id="pixel" type="checkbox"> Pixel art (sem antialias / suavização)</label>
+    <div class="row"><label>Margem</label><input id="pad" type="range" min="0" max="40" value="6" class="grow"><output for="pad"></output></div>
+    <div class="row"><label>Zoom</label><input id="zoom" type="range" min="0.5" max="2.5" step="0.05" value="1" class="grow"><output for="zoom"></output></div>
+    <div class="row"><label>Deslocar Y</label><input id="offY" type="range" min="-50" max="50" value="0" class="grow"><output for="offY"></output></div>
+    <label class="check"><input id="lockScale" type="checkbox"> Travar escala da última geração</label>
+    <div class="hint">Trave a escala para que todas as animações do mesmo personagem saiam do mesmo tamanho.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Câmera</legend>
+    <div class="row"><label>Elevação</label><input id="elev" type="range" min="0" max="89" value="30" class="grow"><output for="elev"></output></div>
+    <div class="row"><label>Rotação inicial</label><input id="startAngle" type="range" min="0" max="359" value="0" class="grow"><output for="startAngle"></output></div>
+    <div class="row"><label>Sentido</label><select id="sense" class="grow">
+      <option value="1">S → E → N → W</option><option value="-1">S → W → N → E</option></select></div>
+    <div class="hint">Linhas = direções, colunas = frames. A linha 0 é o personagem de frente (S).</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Visual</legend>
+    <div class="row"><label>Luz</label><input id="light" type="range" min="0.2" max="3" step="0.05" value="1" class="grow"><output for="light"></output></div>
+    <label class="check"><input id="opaque" type="checkbox" checked> Forçar materiais opacos</label>
+    <div class="hint">Corrige personagens do Mixamo que aparecem semi-transparentes.</div>
+  </fieldset>
+
+  <button id="gen" class="btn primary" disabled>Gerar sprite sheet</button>
+  <div class="btns2">
+    <button id="dlPng" class="btn" disabled>Baixar PNG</button>
+    <button id="dlJson" class="btn" disabled>Baixar JSON</button>
+  </div>
+  <div id="sizeInfo" class="hint"></div>
+</aside>
+
+<main>
+  <div id="viewport">
+    <div id="progress"></div>
+    <div id="drop"><b>Arraste um .fbx ou .glb aqui</b><span>ou use os campos à esquerda</span></div>
+    <div id="vpTools"><button id="playBtn">⏸ Pausar</button><button id="fitBtn">Enquadrar</button></div>
+    <div id="status"></div>
+  </div>
+  <div id="output">
+    <div id="sheetWrap">
+      <div id="sheetHead">
+        <span id="sheetInfo">Nenhum sheet gerado ainda.</span>
+        <label>Zoom <select id="viewZoom">
+          <option value="fit" selected>Ajustar</option><option value="0.25">25%</option><option value="0.5">50%</option>
+          <option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label>
+        <label class="check" style="margin:0"><input id="showGrid" type="checkbox" checked> Grade</label>
+      </div>
+      <div id="sheetBox" class="checker" hidden><canvas id="sheet"></canvas><canvas id="gridOverlay"></canvas></div>
+    </div>
+    <div id="animSide">
+      <h2>Preview do sheet</h2>
+      <div id="animBox" class="checker"><canvas id="anim" width="1" height="1"></canvas></div>
+      <div class="row"><label>Direção</label><select id="rowSel" class="grow"></select></div>
+      <div class="row"><label>FPS</label><input id="fps" type="number" min="1" max="60" value="12" class="grow"></div>
+      <label class="check"><input id="allDirs" type="checkbox"> Girar entre direções</label>
+      <div id="metaInfo" class="info"></div>
+    </div>
+  </div>
+</main>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = (id) => document.getElementById(id);
+const MAX_CANVAS = 16384;
+
+// ---------- UI helpers ----------
+const seg = {};
+for (const el of document.querySelectorAll('.seg')) {
+  const values = el.dataset.values.split(',').map(Number);
+  seg[el.id] = +el.dataset.default;
+  for (const v of values) {
+    const b = document.createElement('button');
+    b.textContent = v;
+    b.className = v === seg[el.id] ? 'on' : '';
+    b.onclick = () => {
+      seg[el.id] = v;
+      el.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      updateSizeInfo();
+    };
+    el.appendChild(b);
+  }
+}
+for (const out of document.querySelectorAll('output[for]')) {
+  const input = $(out.htmlFor.value || out.getAttribute('for'));
+  const fmt = () => {
+    const id = input.id, v = +input.value;
+    out.textContent = id === 'elev' || id === 'startAngle' ? v + '°'
+      : id === 'pad' || id === 'offY' ? v + '%'
+      : v.toFixed(2).replace(/\.?0+$/, '') + (id === 'zoom' ? '×' : '');
+  };
+  input.addEventListener('input', fmt); fmt();
+}
+const status = (msg) => { $('status').textContent = msg || ''; };
+
+// ---------- Three.js preview ----------
+const viewport = $('viewport');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+viewport.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100000);
+camera.position.set(0, 150, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 90, 0);
+controls.enableDamping = true;
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0x50505a, 1.5);
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(1, 2.2, 1.6);
+const fill = new THREE.DirectionalLight(0xbfd4ff, 0.6);
+fill.position.set(-1.5, 0.8, -1);
+scene.add(hemi, sun, fill);
+function applyLight() {
+  const k = +$('light').value;
+  hemi.intensity = 1.5 * k; sun.intensity = 2.2 * k; fill.intensity = 0.6 * k;
+}
+$('light').addEventListener('input', applyLight);
+
+const grid = new THREE.GridHelper(400, 20, 0x5a6070, 0x30343e);
+scene.add(grid);
+const pivot = new THREE.Group();
+scene.add(pivot);
+
+const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1e6);
+const capRenderers = {};
+function getCapRenderer(aa) {
+  const key = aa ? 'aa' : 'px';
+  if (!capRenderers[key]) {
+    capRenderers[key] = new THREE.WebGLRenderer({ antialias: aa, alpha: true, preserveDrawingBuffer: true });
+    capRenderers[key].setPixelRatio(1);
+  }
+  return capRenderers[key];
+}
+
+// ---------- State ----------
+let model = null, mixer = null, action = null;
+let modelName = 'sprite';
+let clips = [];            // { name, clip }
+let nodeNames = new Set(), suffixMap = new Map(), hipsName = null;
+let playing = true, busy = false;
+let meta = null, lastFit = null;
+
+const clock = new THREE.Clock();
+function resize() {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  if (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio()) ||
+      renderer.domElement.height !== Math.floor(h * renderer.getPixelRatio())) {
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+}
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (busy) return;
+  resize();
+  if (mixer && playing) mixer.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+// ---------- Loading ----------
+const stripExt = (n) => n.replace(/\.[^.]+$/, '');
+const suffix = (n) => n.replace(/^mixamorig\d*[:_]?/i, '').replace(/^.*[:|]/, '').toLowerCase();
+
+async function readModel(file) {
+  const buf = await file.arrayBuffer();
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'fbx') {
+    const obj = new FBXLoader().parse(buf, '');
+    return { object: obj, animations: obj.animations || [] };
+  }
+  if (ext === 'glb' || ext === 'gltf') {
+    return new Promise((res, rej) =>
+      new GLTFLoader().parse(buf, '', (g) => res({ object: g.scene, animations: g.animations || [] }), rej));
+  }
+  throw new Error('Formato não suportado: .' + ext);
+}
+
+function hasMesh(obj) { let m = false; obj.traverse((o) => { if (o.isMesh) m = true; }); return m; }
+
+function disposeObj(obj) {
+  obj.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    mats.forEach((m) => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); });
+  });
+}
+
+function buildBoneIndex() {
+  nodeNames = new Set(); suffixMap = new Map(); hipsName = null;
+  model.traverse((o) => {
+    if (!o.name) return;
+    nodeNames.add(o.name);
+    const s = suffix(o.name);
+    if (!suffixMap.has(s)) suffixMap.set(s, o.name);
+    if (!hipsName && o.isBone && /hips$/i.test(o.name)) hipsName = o.name;
+  });
+  if (!hipsName) model.traverse((o) => { if (!hipsName && o.isBone) hipsName = o.name; });
+}
+
+// Re-mapeia trilhas para os nomes de osso do modelo (ex.: mixamorig1Hips -> mixamorigHips)
+function adaptClip(clip) {
+  const c = clip.clone();
+  c.tracks = c.tracks.filter((t) => {
+    const i = t.name.lastIndexOf('.');
+    const node = t.name.slice(0, i), prop = t.name.slice(i);
+    if (nodeNames.has(node)) return true;
+    const m = suffixMap.get(suffix(node));
+    if (m) { t.name = m + prop; return true; }
+    return false;
+  });
+  return c;
+}
+
+function addClips(anims, fileName) {
+  let added = 0;
+  for (const a of anims) {
+    const c = adaptClip(a);
+    if (!c.tracks.length || c.duration <= 0) continue;
+    let name = anims.length > 1 && a.name && a.name !== 'mixamo.com' ? a.name : stripExt(fileName);
+    let n = name, k = 2;
+    while (clips.some((x) => x.name === n)) n = `${name} (${k++})`;
+    clips.push({ name: n, clip: c });
+    added++;
+  }
+  return added;
+}
+
+function refreshClipSelect(selectIndex) {
+  const sel = $('clip');
+  sel.innerHTML = '';
+  if (!clips.length) {
+    sel.innerHTML = '<option value="-1">(sem animação — pose estática)</option>';
+  } else {
+    clips.forEach((c, i) => sel.add(new Option(`${c.name} (${c.clip.duration.toFixed(2)}s)`, i)));
+    sel.value = String(selectIndex ?? 0);
+  }
+  applyClip();
+}
+
+function applyOpaque() {
+  if (!model) return;
+  const on = $('opaque').checked;
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+      if (!m.userData.__orig) m.userData.__orig = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, alphaTest: m.alphaTest };
+      const og = m.userData.__orig;
+      if (on) { m.transparent = false; m.opacity = 1; m.depthWrite = true; m.alphaTest = m.map ? Math.max(og.alphaTest, 0.5) : og.alphaTest; }
+      else Object.assign(m, og);
+      m.needsUpdate = true;
+    });
+  });
+}
+$('opaque').addEventListener('change', applyOpaque);
+
+function setModel(obj, anims, fileName) {
+  if (model) { pivot.remove(model); disposeObj(model); }
+  if (mixer) mixer.stopAllAction();
+  model = obj; modelName = stripExt(fileName);
+  model.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; } });
+  applyOpaque();
+
+  // centraliza XZ e apoia no chão
+  model.position.set(0, 0, 0); model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model, true);
+  const c = box.getCenter(new THREE.Vector3());
+  model.position.set(-c.x, -box.min.y, -c.z);
+  pivot.rotation.set(0, 0, 0);
+  pivot.add(model);
+
+  mixer = new THREE.AnimationMixer(model);
+  action = null;
+  buildBoneIndex();
+  clips = [];
+  addClips(anims, fileName);
+  refreshClipSelect(0);
+  lastFit = null;
+
+  const size = box.getSize(new THREE.Vector3());
+  let meshes = 0, bones = 0;
+  model.traverse((o) => { if (o.isMesh) meshes++; if (o.isBone) bones++; });
+  $('modelInfo').textContent = `${fileName}\n${meshes} malha(s), ${bones} osso(s)\nAltura: ${size.y.toFixed(1)} unidades`;
+  $('drop').hidden = true;
+  $('gen').disabled = false;
+  fitPreview();
+}
+
+function makeInPlace(clip) {
+  const c = clip.clone();
+  const t = c.tracks.find((t) => t.name === hipsName + '.position');
+  if (t) {
+    const v = t.values = t.values.slice();
+    const x0 = v[0], z0 = v[2];
+    for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
+  }
+  return c;
+}
+
+function applyClip() {
+  if (!mixer) return;
+  mixer.stopAllAction();
+  if (action) { mixer.uncacheClip(action.getClip()); action = null; }
+  const entry = clips[+$('clip').value];
+  if (!entry) { model && model.updateMatrixWorld(true); return; }
+  const clip = $('inPlace').checked ? makeInPlace(entry.clip) : entry.clip;
+  action = mixer.clipAction(clip);
+  action.play();
+  updateSizeInfo();
+}
+$('clip').addEventListener('change', applyClip);
+$('inPlace').addEventListener('change', applyClip);
+
+function fitPreview() {
+  if (!model) return;
+  pivot.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model, true);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const r = Math.max(size.x, size.y, size.z) || 1;
+  controls.target.copy(center);
+  camera.position.copy(center).add(new THREE.Vector3(0.35, 0.25, 1).normalize().multiplyScalar(r * 2.1));
+  camera.near = r / 100; camera.far = r * 100; camera.updateProjectionMatrix();
+  grid.scale.setScalar(r / 200);
+}
+$('fitBtn').onclick = fitPreview;
+$('playBtn').onclick = () => {
+  playing = !playing;
+  $('playBtn').textContent = playing ? '⏸ Pausar' : '▶ Tocar';
+};
+
+async function handleFiles(files, asModel) {
+  files = [...files];
+  if (!files.length) return;
+  try {
+    let i = 0;
+    if (asModel || !model) {
+      const f = files[i++];
+      status('Carregando ' + f.name + '…');
+      const r = await readModel(f);
+      if (!hasMesh(r.object)) throw new Error(f.name + ' não tem malha. Use o arquivo "With Skin" como modelo.');
+      setModel(r.object, r.animations, f.name);
+    }
+    let added = 0;
+    for (; i < files.length; i++) {
+      status('Carregando ' + files[i].name + '…');
+      const r = await readModel(files[i]);
+      added += addClips(r.animations, files[i].name);
+      disposeObj(r.object);
+    }
+    if (added) refreshClipSelect(clips.length - 1);
+    status(`${clips.length} animação(ões) disponível(is).`);
+  } catch (e) {
+    console.error(e);
+    status('Erro: ' + e.message);
+    alert('Erro ao carregar: ' + e.message);
+  }
+}
+$('modelFile').addEventListener('change', (e) => { handleFiles(e.target.files, true); e.target.value = ''; });
+$('animFiles').addEventListener('change', (e) => {
+  if (!model) { alert('Carregue um modelo primeiro.'); e.target.value = ''; return; }
+  handleFiles(e.target.files, false); e.target.value = '';
+});
+viewport.addEventListener('dragover', (e) => { e.preventDefault(); viewport.classList.add('dragging'); });
+viewport.addEventListener('dragleave', () => viewport.classList.remove('dragging'));
+viewport.addEventListener('drop', (e) => {
+  e.preventDefault(); viewport.classList.remove('dragging');
+  handleFiles(e.dataTransfer.files, false);
+});
+
+// ---------- Geração ----------
+function frameTimes(F) {
+  const dur = action ? action.getClip().duration : 0;
+  const loop = $('loop').checked;
+  const eps = 1e-4;
+  return Array.from({ length: F }, (_, f) => {
+    if (!action) return 0;
+    const t = loop ? (f / F) * dur : (F === 1 ? 0 : (f / (F - 1)) * dur);
+    return Math.min(t, dur - eps);
+  });
+}
+
+function setTime(t) {
+  if (mixer && action) mixer.setTime(t);
+  scene.updateMatrixWorld(true);
+}
+
+// Cilindro (raio no plano XZ + faixa Y) que cobre todos os frames, independente da direção
+function sampleBounds(times) {
+  const v = new THREE.Vector3();
+  let r = 0, minY = Infinity, maxY = -Infinity;
+  const meshes = [];
+  model.traverse((o) => { if (o.isMesh && o.visible) meshes.push(o); });
+  pivot.rotation.y = 0;
+  for (const t of times) {
+    setTime(t);
+    for (const m of meshes) {
+      const pos = m.geometry.attributes.position;
+      if (!pos) continue;
+      const step = Math.max(1, Math.floor(pos.count / 4000));
+      for (let i = 0; i < pos.count; i += step) {
+        m.getVertexPosition(i, v);
+        v.applyMatrix4(m.matrixWorld);
+        r = Math.max(r, Math.hypot(v.x, v.z));
+        if (v.y < minY) minY = v.y;
+        if (v.y > maxY) maxY = v.y;
+      }
+    }
+  }
+  if (!isFinite(minY)) { minY = 0; maxY = 1; r = 1; }
+  return { r: r || 1, minY, maxY };
+}
+
+function setupOrtho(b, W, H) {
+  const e = THREE.MathUtils.degToRad(+$('elev').value);
+  const ce = Math.cos(e), se = Math.sin(e);
+  let s, vc;
+  if ($('lockScale').checked && lastFit) {
+    ({ s, vc } = lastFit);
+  } else {
+    // projeção do cilindro na tela: horizontal [-r, r], vertical [vmin, vmax]
+    const vmax = b.maxY * ce + b.r * se;
+    const vmin = b.minY * ce - b.r * se;
+    const pad = 1 + (+$('pad').value / 100) * 2;
+    s = Math.max((2 * b.r) / W, (vmax - vmin) / H) * pad / +$('zoom').value; // unidades por pixel
+    vc = (vmax + vmin) / 2 - (+$('offY').value / 100) * H * s;
+    lastFit = { s, vc, elev: +$('elev').value };
+  }
+  const dist = Math.max(b.maxY - b.minY, 2 * b.r, 1) * 5;
+  orthoCam.left = -W * s / 2; orthoCam.right = W * s / 2;
+  orthoCam.top = vc + H * s / 2; orthoCam.bottom = vc - H * s / 2;
+  orthoCam.position.set(0, se * dist, ce * dist);
+  orthoCam.up.set(0, 1, 0);
+  orthoCam.lookAt(0, 0, 0);
+  orthoCam.near = dist * 0.01; orthoCam.far = dist * 3;
+  orthoCam.updateProjectionMatrix();
+  return s;
+}
+
+function dirLabel(deg) {
+  deg = ((Math.round(deg) % 360) + 360) % 360;
+  const n8 = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
+  if (deg % 45 === 0) return n8[deg / 45];
+  const n16 = ['S', 'SSE', 'SE', 'ESE', 'E', 'ENE', 'NE', 'NNE', 'N', 'NNW', 'NW', 'WNW', 'W', 'WSW', 'SW', 'SSW'];
+  return `${deg}° (~${n16[Math.round(deg / 22.5) % 16]})`;
+}
+function directions(D) {
+  const start = +$('startAngle').value, sense = +$('sense').value;
+  return Array.from({ length: D }, (_, i) => {
+    const facing = ((sense * i * 360) / D + 360) % 360;   // para onde o personagem olha na tela
+    return { row: i, facing, label: dirLabel(facing), rotationDeg: facing + start };
+  });
+}
+
+function updateSizeInfo() {
+  const F = seg.framesSeg, D = seg.dirsSeg, W = +$('cellW').value, H = +$('cellH').value;
+  const w = F * W, h = D * H;
+  const bad = w > MAX_CANVAS || h > MAX_CANVAS;
+  $('sizeInfo').innerHTML = `Sheet final: <b>${w} × ${h}px</b> (${F} × ${D} células)` +
+    (bad ? `<br><span style="color:var(--warn)">Passa de ${MAX_CANVAS}px — diminua a célula.</span>` : '');
+  $('gen').disabled = !model || bad || busy;
+}
+['cellW', 'cellH'].forEach((id) => $(id).addEventListener('input', updateSizeInfo));
+
+async function generate() {
+  if (!model || busy) return;
+  const F = seg.framesSeg, D = seg.dirsSeg;
+  const W = Math.round(+$('cellW').value), H = Math.round(+$('cellH').value);
+  const pixel = $('pixel').checked;
+  const ss = pixel ? 1 : +$('ss').value;
+  if (F * W > MAX_CANVAS || D * H > MAX_CANVAS) return;
+
+  busy = true; updateSizeInfo();
+  const t0 = performance.now();
+  grid.visible = false;
+  const prevRot = pivot.rotation.y;
+  const prevTime = action ? action.time : 0;
+
+  try {
+    const times = frameTimes(F);
+    const dirs = directions(D);
+    status('Medindo limites da animação…');
+    await nextFrame();
+    const b = sampleBounds(times);
+    const unitsPerPx = setupOrtho(b, W, H);
+
+    const cap = getCapRenderer(!pixel);
+    cap.setSize(W * ss, H * ss, false);
+    // fundo sempre transparente
+    scene.background = null;
+    cap.setClearColor(0x000000, 0);
+
+    const sheet = $('sheet');
+    sheet.width = W * F; sheet.height = H * D;
+    const ctx = sheet.getContext('2d');
+    ctx.clearRect(0, 0, sheet.width, sheet.height);
+    ctx.imageSmoothingEnabled = !pixel;
+    ctx.imageSmoothingQuality = 'high';
+
+    for (const d of dirs) {
+      pivot.rotation.y = THREE.MathUtils.degToRad(d.rotationDeg);
+      for (let f = 0; f < F; f++) {
+        setTime(times[f]);
+        cap.render(scene, orthoCam);
+        ctx.drawImage(cap.domElement, 0, 0, W * ss, H * ss, f * W, d.row * H, W, H);
+      }
+      $('progress').style.width = ((d.row + 1) / D * 100) + '%';
+      status(`Renderizando direção ${d.row + 1}/${D}…`);
+      await nextFrame();
+    }
+
+    const clipEntry = clips[+$('clip').value];
+    const dur = action ? action.getClip().duration : 0;
+    meta = {
+      image: fileBase() + '.png',
+      model: modelName,
+      animation: clipEntry ? clipEntry.name : null,
+      duration: +dur.toFixed(4),
+      loop: $('loop').checked,
+      inPlace: $('inPlace').checked,
+      frameWidth: W, frameHeight: H,
+      frames: F, directions: D,
+      columns: F, rows: D,
+      sheetWidth: W * F, sheetHeight: H * D,
+      layout: 'rows = directions, columns = frames',
+      fps: dur > 0 ? Math.max(1, Math.round(F / dur)) : 12,
+      frameTimes: times.map((t) => +t.toFixed(4)),
+      directionList: dirs.map((d) => ({ row: d.row, label: d.label, facingDeg: d.facing })),
+      camera: { projection: 'orthographic', elevationDeg: +$('elev').value, unitsPerPixel: +unitsPerPx.toFixed(6) },
+    };
+    showSheet();
+    status(`Pronto em ${((performance.now() - t0) / 1000).toFixed(1)}s.`);
+  } catch (e) {
+    console.error(e);
+    status('Erro: ' + e.message);
+    alert('Erro ao gerar: ' + e.message);
+  } finally {
+    pivot.rotation.y = prevRot;
+    if (mixer && action) mixer.setTime(prevTime);
+    grid.visible = true;
+    busy = false;
+    $('progress').style.width = '0';
+    updateSizeInfo();
+    clock.getDelta();
+  }
+}
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const fileBase = () => {
+  const clip = clips[+$('clip').value];
+  const safe = (s) => s.replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+  return [safe(modelName), clip ? safe(clip.name) : 'pose', `${seg.framesSeg}f`, `${seg.dirsSeg}d`].filter(Boolean).join('_');
+};
+$('gen').onclick = generate;
+
+// ---------- Exibição do sheet ----------
+function showSheet() {
+  const sheet = $('sheet');
+  $('sheetBox').hidden = false;
+  $('sheetInfo').textContent = `${meta.sheetWidth} × ${meta.sheetHeight}px — ${meta.frames} frames × ${meta.directions} direções — célula ${meta.frameWidth}×${meta.frameHeight}`;
+  const pixel = $('pixel').checked;
+  sheet.classList.toggle('pixel', pixel);
+  $('anim').classList.toggle('pixel', pixel);
+  $('dlPng').disabled = $('dlJson').disabled = false;
+
+  const sel = $('rowSel'); const prev = sel.value;
+  sel.innerHTML = '';
+  meta.directionList.forEach((d) => sel.add(new Option(`${d.row}: ${d.label}`, d.row)));
+  if (prev && +prev < meta.directions) sel.value = prev;
+  $('fps').value = meta.fps;
+  $('metaInfo').textContent =
+    `Animação: ${meta.animation ?? '—'}\nDuração: ${meta.duration}s\nEscala: ${(1 / meta.camera.unitsPerPixel).toFixed(3)} px/unidade`;
+  applyViewZoom();
+}
+
+function applyViewZoom() {
+  if (!meta) return;
+  const sheet = $('sheet'), wrap = $('sheetWrap');
+  let z = $('viewZoom').value;
+  if (z === 'fit') z = Math.min(1, (wrap.clientWidth - 30) / sheet.width, Math.max(0.1, (wrap.clientHeight - 60) / sheet.height));
+  z = Math.max(0.05, +z);
+  const w = Math.round(sheet.width * z), h = Math.round(sheet.height * z);
+  sheet.style.width = w + 'px'; sheet.style.height = h + 'px';
+  const g = $('gridOverlay');
+  g.width = w; g.height = h;
+  const c = g.getContext('2d');
+  c.clearRect(0, 0, w, h);
+  if ($('showGrid').checked) {
+    c.strokeStyle = 'rgba(91,157,255,.45)'; c.lineWidth = 1; c.beginPath();
+    for (let i = 1; i < meta.columns; i++) { const x = Math.round(i * meta.frameWidth * z) + 0.5; c.moveTo(x, 0); c.lineTo(x, h); }
+    for (let j = 1; j < meta.rows; j++) { const y = Math.round(j * meta.frameHeight * z) + 0.5; c.moveTo(0, y); c.lineTo(w, y); }
+    c.stroke();
+  }
+}
+$('viewZoom').addEventListener('change', applyViewZoom);
+$('showGrid').addEventListener('change', applyViewZoom);
+addEventListener('resize', () => { if ($('viewZoom').value === 'fit') applyViewZoom(); });
+
+// preview animado de uma linha do sheet
+let animFrame = 0, animRow = 0, lastTick = 0;
+function animTick(ts) {
+  requestAnimationFrame(animTick);
+  if (!meta || busy) return;
+  const fps = Math.max(1, +$('fps').value || 12);
+  if (ts - lastTick < 1000 / fps) return;
+  lastTick = ts;
+  const a = $('anim'), W = meta.frameWidth, H = meta.frameHeight;
+  if (a.width !== W || a.height !== H) { a.width = W; a.height = H; }
+  animFrame++;
+  if (animFrame >= meta.frames) {
+    animFrame = 0;
+    if ($('allDirs').checked) { animRow = (animRow + 1) % meta.rows; $('rowSel').value = animRow; }
+  }
+  if (!$('allDirs').checked) animRow = +$('rowSel').value || 0;
+  const c = a.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  c.clearRect(0, 0, W, H);
+  c.drawImage($('sheet'), animFrame * W, animRow * H, W, H, 0, 0, W, H);
+  const box = $('animBox');
+  const k = Math.min(box.clientWidth / W, box.clientHeight / H);
+  a.style.width = Math.floor(W * k) + 'px'; a.style.height = Math.floor(H * k) + 'px';
+}
+requestAnimationFrame(animTick);
+
+// ---------- Download ----------
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+$('dlPng').onclick = () => $('sheet').toBlob((b) => saveBlob(b, meta.image), 'image/png');
+$('dlJson').onclick = () => saveBlob(new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }),
+  meta.image.replace(/\.png$/, '.json'));
+
+applyLight();
+updateSizeInfo();
+status('Carregue um modelo para começar.');
+</script>
+</body>
+</html>

@@ -42,6 +42,7 @@ a{color:var(--accent)}
 </style>
 </head>
 <body>
+<script src="nav.js"></script>
 <header>
 <div><h1>SpriteLab Rig</h1><p>Lê um JSON, monta a animação em esqueleto 2D (walk / run / jump) e exporta spritesheet.</p></div>
 <span class="hint">100% local · nada sai do navegador</span>
@@ -254,7 +255,7 @@ function drawMarker(ctx,m){
  const d=r*0.72;ctx.beginPath();ctx.moveTo(m.x-d,m.y-d);ctx.lineTo(m.x+d,m.y+d);ctx.stroke();
 }
 function drawFacing(ctx,p,size,angle){
- const s=size||24;ctx.save();ctx.translate(p.x,p.y);ctx.rotate((angle||0));ctx.fillStyle=PAL.red;roundRect(ctx,-s/2,-s/2,s,s,5);ctx.fill();
+ const s=size||24;ctx.save();ctx.translate(p.x,p.y);ctx.rotate((angle||0)*Math.PI/180);ctx.fillStyle=PAL.red;roundRect(ctx,-s/2,-s/2,s,s,5);ctx.fill();
  const t=s*0.66;ctx.fillStyle='#ffffff';ctx.beginPath();ctx.moveTo(-t/2,-t/2);ctx.lineTo(t/2,-t/2);ctx.lineTo(0,t/2);ctx.closePath();ctx.fill();ctx.restore();
 }
 function drawSkeleton(ctx,doc,pose,opt){
@@ -268,7 +269,7 @@ function drawSkeleton(ctx,doc,pose,opt){
   ctx.strokeStyle=b.color||'#fff';ctx.lineWidth=+b.width||9;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(c.x,c.y);ctx.stroke();}
  for(const n in pose){const j=doc.joints[n]||{};const p=pose[n];
   ctx.fillStyle=j.color||'#fff';ctx.beginPath();ctx.arc(p.x,p.y,+j.r||7,0,Math.PI*2);ctx.fill();}
- if(doc.facing&&pose[doc.facing.joint])drawFacing(ctx,pose[doc.facing.joint],doc.facing.size,doc.facing.angle);
+ if(doc.facing&&pose[doc.facing.joint])drawFacing(ctx,pose[doc.facing.joint],doc.facing.size,opt.facingAngle!=null?opt.facingAngle:doc.facing.angle);
  if(opt.marker!==false&&doc.marker)drawMarker(ctx,doc.marker);
 }
 
@@ -278,7 +279,8 @@ function renderPreview(){
  const doc=state.doc;if(!doc)return;const cv=$('preview');cv.width=doc.size.w;cv.height=doc.size.h;
  const ctx=cv.getContext('2d');
  const anim=animObj();const pose=anim?poseAt(doc,anim,state.frame):restPose(doc);
- drawSkeleton(ctx,doc,pose,{marker:$('showMarker').checked,ring:$('showRing').checked});
+ drawSkeleton(ctx,doc,pose,{marker:$('showMarker').checked,ring:$('showRing').checked,
+  facingAngle:anim&&anim.facingAngle!=null?anim.facingAngle:doc.facing.angle});
  cv.style.width=(doc.size.w*state.zoom)+'px';cv.style.height=(doc.size.h*state.zoom)+'px';
  $('dims').textContent=`${doc.size.w} × ${doc.size.h}px`;
 }
@@ -289,10 +291,11 @@ function buildSheet(animName){
  const cols=sheetColumns(),rows=Math.ceil(a.length/cols);
  const out=document.createElement('canvas');out.width=cols*doc.size.w;out.height=rows*doc.size.h;
  const ctx=out.getContext('2d');
+ const fa=a.facingAngle!=null?a.facingAngle:doc.facing.angle;
  for(let i=0;i<a.length;i++){const c=i%cols,r=(i/cols)|0;
   const pose=poseAt(doc,a,i);
   ctx.save();ctx.translate(c*doc.size.w,r*doc.size.h);drawSkeleton(ctx,doc,pose,{marker:$('showMarker').checked,ring:$('showRing').checked,
-   background:doc.background});ctx.restore();}
+   background:doc.background,facingAngle:fa});ctx.restore();}
  return {canvas:out,cols,rows};
 }
 function renderSheet(){
