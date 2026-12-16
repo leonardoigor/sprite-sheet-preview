@@ -34,10 +34,6 @@ canvas{image-rendering:pixelated;max-width:100%;max-height:100%;object-fit:conta
 <label class="filebtn" for="files">＋ Importar spritesheets</label><input id="files" type="file" accept="image/*" multiple>
 <div class="tabs" id="tabs"></div>
 <button id="auto" class="primary" disabled>✦ Auto center / detectar</button>
-<select id="exportMode" title="Como exportar: sheet inteiro (1 arquivo) ou uma imagem PNG por linha do grid.">
-<option value="sheet">Exportar: sheet inteiro</option>
-<option value="rows">Exportar: 1 imagem por linha</option>
-</select>
 <button id="export" disabled>Exportar PNG corrigido</button>
 <button id="exportAll" disabled>Exportar todas as versões</button>
 <span class="status" id="status">Adicione uma ou mais imagens para começar.</span>
@@ -269,26 +265,8 @@ $('play').onclick=()=>{
  state.timer=setInterval(tick,1000/clamp(+$('fps').value||8,1,60));
 };
 function download(canvas,name){canvas.toBlob(blob=>{const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);},'image/png');}
-// Baixa vários arquivos escalonando os cliques para o navegador não bloquear downloads simultâneos.
-function downloadMany(list){list.forEach((it,i)=>setTimeout(()=>download(it.canvas,it.name),i*120));}
-// Monta os arquivos a exportar conforme o modo: sheet inteiro (1 arquivo) ou 1 imagem por linha do grid.
-function exportTargets(item){
- if(!item.corrected)buildCorrected(item);
- const base=(item.name.replace(/\.[^.]+$/,'')||'spritesheet')+'_centered';
- const list=[];
- if($('exportMode').value==='rows'&&item.cellCols&&item.cellRows){
-  const cols=item.cellCols,rows=item.cellRows,cw=Math.round(item.cellW),ch=Math.round(item.cellH);
-  for(let r=0;r<rows;r++){
-   const cvs=document.createElement('canvas');cvs.width=cols*cw;cvs.height=ch;
-   const cx=cvs.getContext('2d');cx.imageSmoothingEnabled=false;
-   cx.drawImage(item.corrected,0,r*ch,cols*cw,ch,0,0,cols*cw,ch);
-   list.push({canvas:cvs,name:`${base}_row${r+1}.png`});
-  }
- }else list.push({canvas:item.corrected,name:base+'.png'});
- return list;
-}
-$('export').onclick=()=>{const item=current();if(!item)return;const list=exportTargets(item);downloadMany(list);say(list.length>1?`${list.length} imagens exportadas (uma por linha).`:'Spritesheet PNG exportada.');};
-$('exportAll').onclick=()=>{if(!state.items.length)return;const all=[];state.items.forEach(item=>exportTargets(item).forEach(t=>all.push(t)));downloadMany(all);say(`Exportação iniciada: ${all.length} imagem(ns).`);};
+$('export').onclick=()=>{const item=current();if(!item)return;if(!item.corrected)buildCorrected(item);download(item.corrected,(item.name.replace(/\.[^.]+$/,'')||'spritesheet')+'_centered.png');say('Spritesheet PNG exportada.');};
+$('exportAll').onclick=()=>{state.items.forEach(item=>{if(!item.corrected)buildCorrected(item);download(item.corrected,(item.name.replace(/\.[^.]+$/,'')||'spritesheet')+'_centered.png');});say('Exportação de todas as versões iniciada.');};
 })();
 </script>
 </body>

@@ -143,6 +143,9 @@
   </fieldset>
 
   <button id="gen" class="btn primary" disabled>Gerar sprite sheet</button>
+  <div class="row" style="margin-bottom:8px"><label>Exportar</label><select id="exportMode" class="grow">
+    <option value="sheet" selected>Sheet inteiro (1 imagem)</option>
+    <option value="rows">1 imagem por direção (linha)</option></select></div>
   <div class="btns2">
     <button id="dlPng" class="btn" disabled>Baixar PNG</button>
     <button id="dlJson" class="btn" disabled>Baixar JSON</button>
@@ -755,9 +758,31 @@ function saveBlob(blob, name) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-$('dlPng').onclick = () => $('sheet').toBlob((b) => saveBlob(b, meta.image), 'image/png');
 $('dlJson').onclick = () => saveBlob(new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }),
   meta.image.replace(/\.png$/, '.json'));
+
+// Exporta 1 PNG por direção (linha do sheet) para preservar a qualidade nativa de cada faixa.
+function exportRows() {
+  const sheet = $('sheet'), W = meta.frameWidth, H = meta.frameHeight, sw = W * meta.frames;
+  const base = meta.image.replace(/\.png$/, '');
+  const safe = (s) => String(s).replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+  meta.directionList.forEach((d, i) => {
+    // Escalona os cliques (120ms) para o navegador não bloquear downloads consecutivos.
+    setTimeout(() => {
+      const cvs = document.createElement('canvas');
+      cvs.width = sw; cvs.height = H;
+      const c = cvs.getContext('2d');
+      c.imageSmoothingEnabled = false;
+      c.drawImage(sheet, 0, d.row * H, sw, H, 0, 0, sw, H);
+      cvs.toBlob((b) => saveBlob(b, `${base}_row${d.row}_${safe(d.label)}.png`), 'image/png');
+    }, i * 120);
+  });
+}
+$('dlPng').onclick = () => {
+  if (!meta) return;
+  if ($('exportMode').value === 'rows') exportRows();
+  else $('sheet').toBlob((b) => saveBlob(b, meta.image), 'image/png');
+};
 
 applyLight();
 updateSizeInfo();
